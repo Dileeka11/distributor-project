@@ -4,7 +4,7 @@
  *
  * USAGE:
  *   1. Set SETUP_TOKEN below to a long random string.
- *   2. Visit: http://api.kadurata-kuda.sourcecode.lk/_setup.php?token=YOUR_TOKEN&cmd=key
+ *   2. Visit: https://sourcecode.lk/web/kadurata-kuda/_setup.php?token=YOUR_TOKEN&cmd=key
  *   3. Run each cmd in order: key, migrate, storagelink, cache, perms
  *   4. DELETE THIS FILE when done.
  */

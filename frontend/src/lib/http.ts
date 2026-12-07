@@ -2,7 +2,8 @@ import axios, { AxiosError } from 'axios';
 import { progressDone, progressStart } from '@/lib/progress';
 
 export const http = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? '/',
+  // Same origin, under the app's base path: '/api/x' -> '/web/kadurata-kuda/api/x'.
+  baseURL: import.meta.env.VITE_API_URL ?? import.meta.env.BASE_URL,
   withCredentials: true,
   withXSRFToken: true,
   headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },

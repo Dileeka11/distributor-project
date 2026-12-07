@@ -69,3 +69,18 @@ jobs:
           exclude: |
             **/.git*
             **/.git*/**
+
+      # ---------- Root .htaccess (FTP account root = domain document root) ----------
+      # Root එකට folder list එක පේන එක නවත්තලා, domain එකෙන් frontend app එක
+      # පෙන්නනවා. backend/ folder එක මේ domain එකෙන් block කරනවා (.env ආරක්ෂාවට).
+      # Source: deploy/root/.htaccess
+      - name: Deploy root .htaccess
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_HOST }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          timeout: 120000
+          local-dir: ./deploy/root/
+          server-dir: /

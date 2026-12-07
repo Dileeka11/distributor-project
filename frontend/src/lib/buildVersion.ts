@@ -18,7 +18,7 @@ function runningEntry(): string | null {
 
 /** The entry bundle the server is handing out right now. */
 async function publishedEntry(): Promise<string | null> {
-  const res = await fetch(`/index.html?_cb=${Date.now()}`, { cache: 'no-store' });
+  const res = await fetch(`${import.meta.env.BASE_URL}index.html?_cb=${Date.now()}`, { cache: 'no-store' });
   if (!res.ok) return null;
   return (await res.text()).match(ENTRY_RE)?.[0] ?? null;
 }

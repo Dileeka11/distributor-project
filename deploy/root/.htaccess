@@ -1,0 +1,29 @@
+# Uploaded to the FTP account's root (web/kadurata-kuda/), the document root of
+# kadurata-kuda.sourcecode.lk. Without it, that domain shows a folder listing of
+# backend/ and frontend/. With it, the domain serves the React app from frontend/.
+# The API stays on api.kadurata-kuda.sourcecode.lk (document root backend/public).
+
+# Never list folder contents.
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # backend/ holds the Laravel source and .env. It must never be reachable
+  # through this domain. Matched on the original URL, so the api subdomain
+  # (whose own paths never start with /backend) is not affected.
+  RewriteCond %{REQUEST_URI} ^/backend(/|$) [NC]
+  RewriteRule ^ - [F,L]
+
+  # cgi-bin is the host's; leave it alone.
+  RewriteRule ^cgi-bin(/|$) - [L]
+
+  # Already pointing into frontend/: stop here, frontend/.htaccess takes over.
+  RewriteRule ^frontend(/|$) - [L]
+
+  # Everything else is served from frontend/. frontend/.htaccess then sends
+  # SPA routes (e.g. /orders) to index.html.
+  RewriteRule ^(.*)$ frontend/$1 [L]
+</IfModule>

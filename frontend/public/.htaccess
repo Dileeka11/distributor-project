@@ -1,6 +1,7 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  RewriteBase /
+  # No RewriteBase and no leading slashes: the app lives under a sub-path
+  # (web/kadurata-kuda/frontend/), so every rewrite stays relative to this folder.
 
   # Send all requests to index.html (SPA routing)
   RewriteRule ^index\.html$ - [L]
@@ -9,8 +10,8 @@
   # ...except build assets. A page left over from an older build asks for
   # bundles that no longer exist; answering those with index.html hands it HTML
   # where it expected a module. Let them 404 so the failure is honest.
-  RewriteCond %{REQUEST_URI} !^/assets/
-  RewriteRule . /index.html [L]
+  RewriteCond %{REQUEST_URI} !/assets/
+  RewriteRule . index.html [L]
 </IfModule>
 
 # Cache static assets. Their filenames carry a content hash, so a new build

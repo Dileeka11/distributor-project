@@ -1,8 +1,12 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // The live site runs under a sub-path (https://sourcecode.lk/web/kadurata-kuda/),
+  // set by VITE_BASE_PATH in .env.production. Asset URLs, the router basename and
+  // the API base all follow it through import.meta.env.BASE_URL. Dev stays at '/'.
+  base: loadEnv(mode, process.cwd(), '').VITE_BASE_PATH || '/',
   plugins: [react()],
   resolve: {
     alias: { '@': path.resolve(__dirname, './src') },
@@ -33,4 +37,4 @@ export default defineConfig({
       '/sanctum': { target: 'http://127.0.0.1:8001', changeOrigin: true },
     },
   },
-});
+}));
