@@ -1,7 +1,11 @@
-# Uploaded to the FTP account's root (web/kadurata-kuda/), the document root of
-# kadurata-kuda.sourcecode.lk. Without it, that domain shows a folder listing of
-# backend/ and frontend/. With it, the domain serves the React app from frontend/.
-# The API stays on api.kadurata-kuda.sourcecode.lk (document root backend/public).
+# Uploaded to the FTP account's root: sites/sourcecode.lk/web/kadurata-kuda/,
+# served as https://sourcecode.lk/web/kadurata-kuda/. The whole project runs
+# from that one address:
+#   .../api/*, .../sanctum/*  -> Laravel (backend/public/index.php)
+#   .../storage/*             -> Laravel's public storage (backend/public/storage)
+#   .../_setup.php            -> backend/public/_setup.php (one-time setup runner)
+#   everything else           -> React app (frontend/)
+# Without this file the address shows a folder listing of backend/ and frontend/.
 
 # Never list folder contents.
 Options -Indexes
@@ -9,19 +13,29 @@ DirectoryIndex index.html
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  RewriteBase /
+  RewriteBase /web/kadurata-kuda/
 
-  # backend/ holds the Laravel source and .env. It must never be reachable
-  # through this domain. Matched on the original URL, so the api subdomain
-  # (whose own paths never start with /backend) is not affected.
-  RewriteCond %{REQUEST_URI} ^/backend(/|$) [NC]
+  # Pass the Authorization and X-XSRF-Token headers through to PHP.
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteCond %{HTTP:x-xsrf-token} .
+  RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
+
+  # backend/ holds the Laravel source and .env: never reachable by its own URL.
+  # Checked on the URL the browser asked for, so the internal rewrites below
+  # (which point into backend/public) still work.
+  RewriteCond %{REQUEST_URI} ^/web/kadurata-kuda/backend(/|$) [NC]
   RewriteRule ^ - [F,L]
 
-  # cgi-bin is the host's; leave it alone.
+  # Second pass after an internal rewrite: already resolved, stop.
+  RewriteRule ^backend/public/ - [L]
+  RewriteRule ^frontend(/|$) - [L]
   RewriteRule ^cgi-bin(/|$) - [L]
 
-  # Already pointing into frontend/: stop here, frontend/.htaccess takes over.
-  RewriteRule ^frontend(/|$) - [L]
+  # Laravel: API, Sanctum CSRF cookie, public storage files, setup runner.
+  RewriteRule ^(api|sanctum)(/.*)?$ backend/public/index.php [L]
+  RewriteRule ^storage/(.*)$ backend/public/storage/$1 [L]
+  RewriteRule ^_setup\.php$ backend/public/_setup.php [L,QSA]
 
   # Everything else is served from frontend/. frontend/.htaccess then sends
   # SPA routes (e.g. /orders) to index.html.
