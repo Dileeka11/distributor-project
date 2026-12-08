@@ -12,7 +12,7 @@ export interface Item {
   wholesale_price: string | number;
   retail_price: string | number;
   stock: number;
-  opening_discount?: string | number; // % off when selling old/opening stock
+  opening_discount?: string | number; // % off the price that gives old/opening stock's cost
   // Cost lots still holding units (loaded with products: one per assembly run).
   batches?: ItemBatch[];
   // Present when this item is a composite product built from other items.

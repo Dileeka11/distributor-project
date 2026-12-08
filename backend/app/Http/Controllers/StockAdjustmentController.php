@@ -38,9 +38,11 @@ class StockAdjustmentController extends Controller
         $lots = [];
         $opening = (int) $item->stock - $held;
         if ($opening > 0 || $batches->isEmpty()) {
+            // Opening stock's cost is the item price less its old-stock discount.
+            $openingCost = round((float) $item->distributor_price * (1 - (float) $item->opening_discount / 100), 2);
             $lots[] = [
                 'batch_id' => null, 'grn_id' => 0, 'grn_no' => null, 'grn_date' => null,
-                'unit_cost' => null, 'price' => (float) $item->retail_price, 'qty' => max($opening, 0),
+                'unit_cost' => $openingCost, 'price' => (float) $item->retail_price, 'qty' => max($opening, 0),
                 'assembled' => false,
             ];
         }

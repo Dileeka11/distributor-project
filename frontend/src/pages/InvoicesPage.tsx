@@ -21,8 +21,11 @@ import type { Customer, Invoice, Item, ItemBatch, SalesOrder } from '@/types';
 
 type Tab = 'all' | 'cash' | 'credit' | 'cancelled';
 
-interface DraftLine { item_id: number | ''; batch_id: number | ''; qty: string; price: string; }
-const blankLine = (): DraftLine => ({ item_id: '', batch_id: '', qty: '0', price: '0' });
+// `disc` is the line's own % off the item's wholesale price; `price` is the
+// net unit price after it (what is saved). Editing either one updates the other.
+interface DraftLine { item_id: number | ''; batch_id: number | ''; qty: string; price: string; disc: string; }
+const blankLine = (): DraftLine => ({ item_id: '', batch_id: '', qty: '0', price: '0', disc: '0' });
+const round2 = (n: number) => String(Math.round(n * 100) / 100);
 
 interface ChequeRow { no: string; date: string; amount: string; }
 
@@ -189,7 +192,7 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
   // An order's lines come in with no price (filled in once items load) and no
   // cost lot — that is picked per line below.
   const [lines, setLines] = useState<DraftLine[]>(() => (fromOrder && !editInvoice && fromOrder.lines?.length
-    ? fromOrder.lines.map((l) => ({ item_id: Number(l.item_id), batch_id: '' as number | '', qty: String(l.qty), price: '0' }))
+    ? fromOrder.lines.map((l) => ({ item_id: Number(l.item_id), batch_id: '' as number | '', qty: String(l.qty), price: '0', disc: '0' }))
     : [blankLine()]));
   const [paid, setPaid] = useState('');
   const [cheques, setCheques] = useState<ChequeRow[]>([]);
@@ -211,7 +214,7 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
       setEditCredit(Number(d.return_credit ?? 0));
       setUseCredit(Number(d.return_credit ?? 0) > 0);
       setTaxOn(Number(d.tax_rate) > 0);
-      setLines((d.lines ?? []).map((l) => ({ item_id: Number(l.item_id), batch_id: l.batch_id ? Number(l.batch_id) : '', qty: String(Number(l.qty)), price: String(Number(l.price)) })));
+      setLines((d.lines ?? []).map((l) => ({ item_id: Number(l.item_id), batch_id: l.batch_id ? Number(l.batch_id) : '', qty: String(Number(l.qty)), price: String(Number(l.price)), disc: '' })));
       (d.lines ?? []).forEach((l) => loadBatches(Number(l.item_id)));
       setPaid(d.type === 'credit' ? String(Number(d.advance ?? d.paid)) : '');
       setCheques((d.cheques ?? []).map((c) => ({ no: c.cheque_no ?? '', date: c.cheque_date ? String(c.cheque_date).slice(0, 10) : '', amount: String(Number(c.amount)) })));
@@ -307,11 +310,29 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
     return { subtotal, cashAmt, chequeAmt, creditAmt, discountAmt, taxable, taxAmt, billed, returnCredit, total, paidNum, balance };
   }, [lines, taxRate, type, paid, discCash, discCheque, discCredit, cashPctVal, chequePctVal, creditPctVal, useCredit, creditAvail, editCredit]);
 
+  const wpOf = (l: DraftLine) => Number(items.find((x) => Number(x.id) === l.item_id)?.wholesale_price ?? 0);
+  // An edited invoice's lines arrive with no discount (disc ''): show it as the
+  // saved price's gap from the item's wholesale price.
+  const discOf = (l: DraftLine) => {
+    if (l.disc !== '') return l.disc;
+    const wp = wpOf(l);
+    return wp > 0 ? round2((1 - (Number(l.price) || 0) / wp) * 100) : '0';
+  };
+  const setDisc = (i: number, v: string) => {
+    const wp = wpOf(lines[i]);
+    const d = Math.min(100, Number(v) || 0);
+    setLine(i, { disc: v, price: wp > 0 ? (wp * (1 - d / 100)).toFixed(2) : lines[i].price });
+  };
+  const setPrice = (i: number, v: string) => {
+    const wp = wpOf(lines[i]);
+    setLine(i, { price: v, disc: wp > 0 ? round2((1 - (Number(v) || 0) / wp) * 100) : '0' });
+  };
+
   const setLine = (i: number, patch: Partial<DraftLine>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const pickItem = (i: number, id: number | '') => {
     const item = items.find((x) => Number(x.id) === id);
-    setLine(i, { item_id: id, batch_id: '', price: item ? Number(item.wholesale_price).toFixed(2) : '0' });
+    setLine(i, { item_id: id, batch_id: '', price: item ? Number(item.wholesale_price).toFixed(2) : '0', disc: '0' });
     if (id) loadBatches(Number(id));
   };
   // Out-of-stock items can't be sold — keep them out of the picker (except a
@@ -328,9 +349,10 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
   // stock + anything received without a batch). Shown as its own pickable row.
   const looseFor = (it: Item) =>
     Number(it.stock) - (batchesByItem[Number(it.id)] ?? []).reduce((s, b) => s + Number(b.qty_remaining), 0);
-  // Selling price for an item's old/opening stock = price minus its opening discount.
-  const oldStockPrice = (it: Item) =>
-    Number(it.wholesale_price) * (1 - (Number(it.opening_discount ?? 0) || 0) / 100);
+  // Cost of an item's old/opening stock = its price less the opening discount
+  // set on the item. It still sells at the full price.
+  const oldStockCost = (it: Item) =>
+    Number(it.distributor_price) * (1 - (Number(it.opening_discount ?? 0) || 0) / 100);
 
   // Stock still available for one line, given which pool it draws from (a chosen
   // cost-batch, the old-stock pool, or — when no batches — plain item stock),
@@ -447,8 +469,10 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
         <table className="w-full border-collapse">
           <thead>
             <tr>
-              <th className="text-left text-[11px] uppercase tracking-wider font-bold p-2" style={{ color: 'var(--text-faint)', width: '44%' }}>Product</th>
+              <th className="text-left text-[11px] uppercase tracking-wider font-bold p-2" style={{ color: 'var(--text-faint)', width: '36%' }}>Product</th>
+              <th className="text-right text-[11px] uppercase font-bold p-2" style={{ color: 'var(--text-faint)', width: 90 }}>Cost</th>
               <th className="text-right text-[11px] uppercase font-bold p-2" style={{ color: 'var(--text-faint)', width: 70 }}>Qty</th>
+              <th className="text-right text-[11px] uppercase font-bold p-2" style={{ color: 'var(--text-faint)', width: 72 }}>Disc %</th>
               <th className="text-right text-[11px] uppercase font-bold p-2" style={{ color: 'var(--text-faint)', width: 110 }}>Price</th>
               <th className="text-right text-[11px] uppercase font-bold p-2" style={{ color: 'var(--text-faint)' }}>Amount</th>
               <th style={{ width: 36 }}></th>
@@ -471,6 +495,12 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
               const sellAt = Number(l.price) || Number(it?.wholesale_price ?? 0);
               const cost = it?.product ? (batch ? Number(batch.unit_cost) : Number(it.product.actual_price)) : 0;
               const margin = sellAt - cost;
+              // Unit cost of the stock this line draws from: the chosen GRN lot,
+              // or — for old / opening stock — the price less its opening discount.
+              const lineCost: number | null = !it || (l.batch_id === '' && hasPools(l)) ? null
+                : it.product ? cost
+                : batch ? Number(batch.unit_cost)
+                : oldStockCost(it);
               return (
                 <tr key={i} className="border-t border-border">
                   <td className="p-1.5">
@@ -485,17 +515,16 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
                     {hasPools(l) && (
                       <Select value={l.batch_id === '' ? '' : String(l.batch_id)} onChange={(e) => {
                         const v = e.target.value === '' ? '' : Number(e.target.value);
-                        // Old stock (0) sells at the item's discounted price; a GRN
-                        // lot at the full selling price.
+                        // Old stock and GRN lots both sell at the full price; the
+                        // pool only changes what the units cost.
                         const patch: Partial<DraftLine> = { batch_id: v };
-                        if (it && v === 0) patch.price = oldStockPrice(it).toFixed(2);
-                        else if (it && typeof v === 'number') patch.price = Number(it.wholesale_price).toFixed(2);
+                        if (it && typeof v === 'number') { patch.price = Number(it.wholesale_price).toFixed(2); patch.disc = '0'; }
                         setLine(i, patch);
                       }} style={{ height: 32, fontSize: 12, marginTop: 6 }}>
                         <option value="">Select stock / batch…</option>
                         {it && looseFor(it) > 0 && (it.product
                           ? <option value="0">earlier runs · cost Rs {fmt(Number(it.product.actual_price))} · margin Rs {fmt(sellAt - Number(it.product.actual_price))} · {optLeft(0, looseFor(it))} left</option>
-                          : <option value="0">old stock · Rs {fmt(oldStockPrice(it))}{Number(it.opening_discount ?? 0) > 0 ? ` (−${fmt(Number(it.opening_discount))}%)` : ''} · {optLeft(0, looseFor(it))} left</option>
+                          : <option value="0">old stock · cost Rs {fmt(oldStockCost(it))}{Number(it.opening_discount ?? 0) > 0 ? ` (−${fmt(Number(it.opening_discount))}%)` : ''} · {optLeft(0, looseFor(it))} left</option>
                         )}
                         {batchesFor(l).map((b) => <option key={b.id} value={b.id}>cost Rs {fmt(b.unit_cost as number)}{it?.product ? ` · margin Rs ${fmt(sellAt - Number(b.unit_cost))}` : ''} · {optLeft(Number(b.id), Number(b.qty_remaining))} left</option>)}
                       </Select>
@@ -509,8 +538,10 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
                       </div>
                     )}
                   </td>
+                  <td className="p-1.5 text-right mono text-[13px] align-top" style={{ paddingTop: 16, color: 'var(--text-muted)' }}>{lineCost == null ? '—' : fmt(lineCost)}</td>
                   <td className="p-1.5"><Input className="mono text-right" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value.replace(/\D/g, '') })} style={{ height: 36, borderColor: short ? 'var(--red)' : undefined }} /></td>
-                  <td className="p-1.5"><MoneyInput className="text-right" value={l.price} onChange={(v) => setLine(i, { price: v })} style={{ height: 36 }} /></td>
+                  <td className="p-1.5"><Input className="mono text-right" value={discOf(l)} onChange={(e) => setDisc(i, e.target.value.replace(/[^\d.]/g, ''))} disabled={!it} style={{ height: 36 }} /></td>
+                  <td className="p-1.5"><MoneyInput className="text-right" value={l.price} onChange={(v) => setPrice(i, v)} style={{ height: 36 }} /></td>
                   <td className="p-1.5 text-right money font-semibold">{fmt((Number(l.qty) || 0) * (Number(l.price) || 0))}</td>
                   <td className="p-1.5 text-right">
                     <button className="grid place-items-center w-7 h-7 rounded-md hover:bg-surface-2" onClick={() => delLine(i)} type="button"><X size={15} /></button>

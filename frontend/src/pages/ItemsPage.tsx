@@ -315,7 +315,7 @@ function ItemModal({
             <Field label="Opening stock count" hint="Set once, at creation. After this, stock is driven by GRNs and invoices.">
               <Input className="mono" inputMode="numeric" value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value.replace(/\D/g, '') })} placeholder="0" />
             </Field>
-            <Field label="Old-stock discount (%)" hint="Discount applied when selling this opening stock. Locked after creation." full>
+            <Field label="Old-stock discount (%)" hint={`Sets the opening stock's cost: price less this %${Number(f.price) > 0 ? ` → cost Rs ${fmt((Number(f.price) || 0) * (1 - (Math.min(100, Number(f.opening_discount) || 0)) / 100))}` : ''}. Sold at the full price. Locked after creation.`} full>
               <Input className="mono" inputMode="decimal" value={f.opening_discount} onChange={(e) => setF({ ...f, opening_discount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0" style={{ maxWidth: 200 }} />
             </Field>
           </>
@@ -324,7 +324,7 @@ function ItemModal({
             <Field label="Current stock" hint="Managed by GRNs and invoices — not editable here.">
               <Input className="mono" value={fmt0(item!.stock)} disabled style={{ opacity: 0.75 }} />
             </Field>
-            <Field label="Old-stock discount (%)" hint="Set at creation — locked." full>
+            <Field label="Old-stock discount (%)" hint={`Opening stock cost Rs ${fmt(Number(item!.distributor_price) * (1 - Number(item!.opening_discount ?? 0) / 100))} — set at creation, locked.`} full>
               <Input className="mono" value={`${fmt(Number(item!.opening_discount ?? 0))}%`} disabled style={{ maxWidth: 200, opacity: 0.75 }} />
             </Field>
           </>

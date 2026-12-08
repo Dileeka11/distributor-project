@@ -30,7 +30,8 @@ class ReturnStockService
                 'salesReturn:id,no,date,customer_id',
                 'salesReturn.customer:id,name',
             ])
-            // The cost lot the goods were sold from is what we paid for them.
+            // The cost lot the goods were sold from is what we paid for them;
+            // opening stock cost its price less the item's old-stock discount.
             ->leftJoin('item_batches', 'item_batches.id', '=', 'sales_return_lines.batch_id')
             ->leftJoin('items', 'items.id', '=', 'sales_return_lines.item_id')
             ->withSum(['grnReturnLines as sent' => function ($q) use ($includeGrnId) {
@@ -38,7 +39,7 @@ class ReturnStockService
                     $q->where('grn_id', '!=', $includeGrnId);
                 }
             }], 'qty')
-            ->selectRaw('sales_return_lines.*, COALESCE(item_batches.unit_cost, items.distributor_price, 0) AS cost_basis')
+            ->selectRaw('sales_return_lines.*, COALESCE(item_batches.unit_cost, items.distributor_price * (1 - COALESCE(items.opening_discount, 0) / 100), 0) AS cost_basis')
             ->orderBy('sales_return_lines.id')
             ->get()
             ->map(function (SalesReturnLine $l) {
