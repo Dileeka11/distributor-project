@@ -14,10 +14,11 @@ import { Modal } from '@/components/ui/Modal';
 import { Field, Select, MoneyInput, Input } from '@/components/ui/Field';
 import { SearchSelect } from '@/components/ui/SearchSelect';
 import { DiamondInvoiceModal } from '@/components/DiamondInvoiceModal';
+import { CustomerModal } from '@/components/CustomerModal';
 import { Switch } from '@/components/ui/Common';
 import { useAuth } from '@/store/auth';
 import { canUse } from '@/lib/pages';
-import type { Customer, Invoice, Item, ItemBatch, SalesOrder } from '@/types';
+import type { Customer, CustomerType, Invoice, Item, ItemBatch, SalesOrder } from '@/types';
 
 type Tab = 'all' | 'cash' | 'credit' | 'cancelled';
 
@@ -228,6 +229,11 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
     setCheques((cs) => cs.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
 
   const [customers, setCustomers] = useState<Customer[]>([]);
+  // Quick "add customer" from the picker, without leaving the invoice.
+  const [addingCustomer, setAddingCustomer] = useState(false);
+  const [customerTypes, setCustomerTypes] = useState<CustomerType[]>([]);
+  const loadCustomerTypes = () => http.get('/api/customer-types').then((r) => setCustomerTypes(r.data.data));
+  const openAddCustomer = () => { void loadCustomerTypes(); setAddingCustomer(true); };
   const [items, setItems] = useState<Item[]>([]);
   const [batchesByItem, setBatchesByItem] = useState<Record<number, ItemBatch[]>>({});
   const [busy, setBusy] = useState(false);
@@ -404,6 +410,7 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
   };
 
   return (
+    <>
     <Modal
       lg
       title={isEdit ? `Edit Invoice ${editInvoice!.no}` : fromOrder ? `Invoice for order ${fromOrder.no}` : 'Create Invoice'}
@@ -453,14 +460,28 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
 
       <div className="mb-5" style={{ maxWidth: 440 }}>
         <Field label="Customer" req hint="Who is buying">
-          <SearchSelect
-            items={customers}
-            value={customerId}
-            onChange={(v) => { setCustomerId(v); setDiscCash(false); setDiscCheque(false); }}
-            allLabel="Select customer…"
-            placeholder="Search name, code or mobile…"
-            subtitle={(c) => `${c.code}${c.phone ? ` · ${c.phone}` : ''}`}
-          />
+          <div className="flex gap-2">
+            <div className="flex-1 min-w-0">
+              <SearchSelect
+                items={customers}
+                value={customerId}
+                onChange={(v) => { setCustomerId(v); setDiscCash(false); setDiscCheque(false); }}
+                allLabel="Select customer…"
+                placeholder="Search name, code or mobile…"
+                subtitle={(c) => `${c.code}${c.phone ? ` · ${c.phone}` : ''}`}
+              />
+            </div>
+            {canUse(user, 'customers') && (
+              <Button
+                variant="subtle"
+                icon={<Plus size={17} />}
+                title="Add a new customer"
+                aria-label="Add a new customer"
+                onClick={openAddCustomer}
+                style={{ height: 40, width: 40, flexShrink: 0 }}
+              />
+            )}
+          </div>
         </Field>
       </div>
 
@@ -731,6 +752,24 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
         </div>
       </div>
     </Modal>
+
+    {addingCustomer && (
+      <CustomerModal
+        rec={null}
+        customers={customers}
+        types={customerTypes}
+        onTypesChanged={loadCustomerTypes}
+        onClose={() => setAddingCustomer(false)}
+        onSaved={(c) => {
+          // Saved to the customer master; add it to this list and select it.
+          setCustomers((ls) => [...ls, c].sort((a, b) => a.name.localeCompare(b.name)));
+          setCustomerId(Number(c.id));
+          setDiscCash(false); setDiscCheque(false);
+          setAddingCustomer(false);
+        }}
+      />
+    )}
+    </>
   );
 }
 
