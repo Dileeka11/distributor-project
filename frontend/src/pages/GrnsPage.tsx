@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, X, Check, Truck, Wallet, PackageOpen, Clock, Box, Edit2, Ban, Eye, Printer, Trash2 } from 'lucide-react';
+import { Plus, X, Check, Truck, Wallet, PackageOpen, Clock, Box, Edit2, Ban, Eye, Printer, Trash2, CheckCircle2 } from 'lucide-react';
 import { http, apiErrorMessage } from '@/lib/http';
 import { fmt, fmt0, compact, prettyDate } from '@/lib/format';
 import { toast, confirmDelete } from '@/lib/toast';
@@ -216,6 +216,9 @@ export default function GrnsPage() {
   const cashTotal = live.filter((g) => g.type === 'cash').reduce((s, g) => s + Number(g.total), 0);
   const creditTotal = live.filter((g) => g.type === 'credit').reduce((s, g) => s + Number(g.total), 0);
   const creditDue = live.filter((g) => g.type === 'credit').reduce((s, g) => s + (Number(g.total) - Number(g.paid)), 0);
+  // Credit GRNs paid off in full: their totals are what has been settled.
+  const settled = live.filter((g) => g.type === 'credit' && Number(g.paid) >= Number(g.total));
+  const creditSettled = settled.reduce((s, g) => s + Number(g.total), 0);
 
   return (
     <div className="fade-in">
@@ -225,10 +228,11 @@ export default function GrnsPage() {
         actions={<Button variant="primary" icon={<Plus size={16} />} onClick={() => setCreate(true)}>New GRN</Button>}
       />
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <Stat label="Cash purchases" cur="Rs" value={compact(cashTotal)} icon={<Wallet size={18} />} tint="blue" foot={`${live.filter((g) => g.type === 'cash').length} GRNs`} />
         <Stat label="Credit purchases" cur="Rs" value={compact(creditTotal)} icon={<PackageOpen size={18} />} tint="amber" foot={`${live.filter((g) => g.type === 'credit').length} GRNs`} />
         <Stat label="Payable outstanding" cur="Rs" value={compact(creditDue)} icon={<Clock size={18} />} tint="red" foot="owed to suppliers" />
+        <Stat label="Credit fully paid" cur="Rs" value={compact(creditSettled)} icon={<CheckCircle2 size={18} />} tint="green" foot={`${settled.length} GRNs settled`} />
       </div>
 
       <div className="flex gap-2.5 mb-4 flex-wrap">

@@ -37,6 +37,8 @@ export async function alertError(title: string, text?: string): Promise<void> {
     text,
     confirmButtonText: 'OK',
     confirmButtonColor: cssVar('--accent', '#C8102E'),
+    allowOutsideClick: false,
+    allowEscapeKey: false,
   });
 }
 
@@ -52,6 +54,8 @@ export async function warnDialog(opts: { title: string; html: string; confirmTex
     confirmButtonText: opts.confirmText ?? 'OK',
     cancelButtonText: opts.cancelText,
     confirmButtonColor: cssVar('--accent', '#C8102E'),
+    allowOutsideClick: false,
+    allowEscapeKey: false,
     cancelButtonColor: '#9aa1ab',
     reverseButtons: true,
   });
@@ -69,6 +73,8 @@ export async function confirmDelete(opts: { title?: string; html?: string; confi
     confirmButtonText: opts.confirmText ?? 'Yes, delete',
     cancelButtonText: 'Cancel',
     confirmButtonColor: cssVar('--accent', '#C8102E'),
+    allowOutsideClick: false,
+    allowEscapeKey: false,
     cancelButtonColor: '#9aa1ab',
     reverseButtons: true,
     focusCancel: true,
