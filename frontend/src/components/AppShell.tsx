@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { LayoutDashboard, Package, Boxes, SlidersHorizontal, ArrowLeftRight, Truck, Users, ReceiptText, PackageOpen, Scale, FileBarChart2, UserCog, CalendarCheck, Wallet, ShieldCheck, ChevronDown, Settings as SettingsIcon, LogOut, Warehouse, Undo2, Menu, ClipboardList } from 'lucide-react';
+import { LayoutDashboard, Package, Boxes, SlidersHorizontal, ArrowLeftRight, Truck, Users, ReceiptText, PackageOpen, Scale, FileBarChart2, UserCog, CalendarCheck, Wallet, ShieldCheck, ChevronDown, Settings as SettingsIcon, LogOut, Warehouse, Undo2, Menu, ClipboardList, TrendingUp } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/store/auth';
 import { useSettings } from '@/store/settings';
@@ -22,6 +22,7 @@ const NAV: NavEntry[] = [
   { to: '/sales-returns', label: 'Sales Returns', icon: Undo2, group: 'Transactions', perm: 'sales_returns' },
   { to: '/outstanding', label: 'Outstanding', icon: Scale, group: 'Transactions', perm: 'outstanding' },
   { to: '/reports', label: 'Reports', icon: FileBarChart2, group: 'Reports', perm: 'reports' },
+  { to: '/profit', label: 'Profit Report', icon: TrendingUp, group: 'Reports', perm: 'profit' },
   { to: '/stock-transactions', label: 'Stock Transaction Report', icon: ArrowLeftRight, group: 'Reports', perm: 'stock_txn' },
   { to: '/live-stock', label: 'Live Stock', icon: Warehouse, group: 'Reports', perm: 'live_stock' },
   { to: '/attendance', label: 'Attendance', icon: CalendarCheck, group: 'HR', perm: 'attendance' },

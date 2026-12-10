@@ -17,6 +17,7 @@ export const PAGES: PageDef[] = [
   { key: 'sales_returns', label: 'Sales Returns', to: '/sales-returns', group: 'Transactions' },
   { key: 'outstanding', label: 'Outstanding', to: '/outstanding', group: 'Transactions' },
   { key: 'reports', label: 'Reports', to: '/reports', group: 'Reports' },
+  { key: 'profit', label: 'Profit Report', to: '/profit', group: 'Reports' },
   { key: 'stock_txn', label: 'Stock Transaction Report', to: '/stock-transactions', group: 'Reports' },
   { key: 'live_stock', label: 'Live Stock', to: '/live-stock', group: 'Reports' },
   { key: 'attendance', label: 'Attendance', to: '/attendance', group: 'HR' },

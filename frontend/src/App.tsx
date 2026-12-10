@@ -24,6 +24,7 @@ const GrnsPage = lazy(() => import('@/pages/GrnsPage'));
 const SalesReturnsPage = lazy(() => import('@/pages/SalesReturnsPage'));
 const OutstandingPage = lazy(() => import('@/pages/OutstandingPage'));
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
+const ProfitReportPage = lazy(() => import('@/pages/ProfitReportPage'));
 const LiveStockPage = lazy(() => import('@/pages/LiveStockPage'));
 const EmployeesPage = lazy(() => import('@/pages/EmployeesPage'));
 const AttendancePage = lazy(() => import('@/pages/AttendancePage'));
@@ -92,6 +93,7 @@ export default function App() {
         <Route path="sales-returns" element={<Guard perm="sales_returns"><SalesReturnsPage /></Guard>} />
         <Route path="outstanding" element={<Guard perm="outstanding"><OutstandingPage /></Guard>} />
         <Route path="reports" element={<Guard perm="reports"><ReportsPage /></Guard>} />
+        <Route path="profit" element={<Guard perm="profit"><ProfitReportPage /></Guard>} />
         <Route path="live-stock" element={<Guard perm="live_stock"><LiveStockPage /></Guard>} />
         <Route path="attendance" element={<Guard perm="attendance"><AttendancePage /></Guard>} />
         <Route path="payroll" element={<Guard perm="payroll"><PayrollPage /></Guard>} />

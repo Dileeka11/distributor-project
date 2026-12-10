@@ -16,6 +16,7 @@ use App\Http\Controllers\LeaveCategoryController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProfitReportController;
 use App\Http\Controllers\SalesOrderController;
 use App\Http\Controllers\SalesReturnController;
 use App\Http\Controllers\SettingController;
@@ -41,6 +42,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/dashboard/sales', [DashboardController::class, 'sales']);
+
+    Route::get('/reports/profit', [ProfitReportController::class, 'index']);
 
     Route::get('/categories', [CategoryController::class, 'index']);
     Route::post('/categories', [CategoryController::class, 'store']);
