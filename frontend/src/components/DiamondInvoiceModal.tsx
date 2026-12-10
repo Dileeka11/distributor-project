@@ -36,16 +36,19 @@ export function DiamondInvoiceModal({ inv, onClose }: { inv: Invoice; onClose: (
   const [manufacturer, setManufacturer] = useState(true);
   const [distributorPick, setDistributorPick] = useState<boolean | null>(null);
   const distributor = distributorPick ?? soldAProduct;
+  // Cost is our own figure, so it stays off the customer's copy unless asked for.
+  const [cost, setCost] = useState(false);
 
   const html = useMemo(
-    () => diamondInvoiceHtml(data, { header, manufacturer, distributor }),
-    [data, header, manufacturer, distributor],
+    () => diamondInvoiceHtml(data, { header, manufacturer, distributor, cost }),
+    [data, header, manufacturer, distributor, cost],
   );
 
   const toggles: { label: string; checked: boolean; set: (v: boolean) => void }[] = [
     { label: 'Diamond header', checked: header, set: setHeader },
     { label: 'Manufacturer', checked: manufacturer, set: setManufacturer },
     { label: 'Distributor', checked: distributor, set: setDistributorPick },
+    { label: 'Cost', checked: cost, set: setCost },
   ];
 
   // Size the frame to the slip itself. Measuring the body rather than the

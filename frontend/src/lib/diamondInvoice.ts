@@ -12,10 +12,10 @@ const SIDE_MARGIN_MM = 4;
 // Item table column widths, as a share of the 72mm column. Qty is given a little
 // more room than the blank template allows so a quantity never crowds the total.
 const COLS = { code: '19%', desc: '32%', price: '19%', qty: '11%', total: '19%' };
+// With the cost column on, every column gives up a little room for it.
+const COLS_WITH_COST = { code: '16%', desc: '24%', cost: '16%', price: '16%', qty: '10%', total: '18%' };
 
-// The template prints a fixed grid of item rows; short invoices keep the blank
-// ones so the totals block always lands in the same place on the roll.
-const MIN_ITEM_ROWS = 6;
+const GREETING = 'Thank you for your business!';
 
 // Both bands are fixed letterhead, exactly as printed on the pre-made pads.
 const MANUFACTURER = {
@@ -37,8 +37,8 @@ const DISTRIBUTOR = {
  *
  * Eight panels meet at eight points, and each panel's outer edge scallops back
  * toward the centre, which is what gives the silhouette its umbrella shape
- * rather than a plain disc. Ribs read as white gaps between the panels, and the
- * ferrule sits above the top point. Drawn as vectors so it stays crisp at the
+ * rather than a plain disc. Ribs read as white gaps between the panels. Drawn
+ * as vectors so it stays crisp at the
  * ~14mm it prints at.
  */
 const RAINCOUTURE_MARK = `
@@ -61,7 +61,6 @@ const RAINCOUTURE_MARK = `
       <path d="M50,56 L6,56 Q22.28,44.52 18.89,24.89 Z" fill="url(#rcA)"/>
       <path d="M50,56 L18.89,24.89 Q38.52,28.28 50,12 Z" fill="url(#rcB)"/>
     </g>
-    <path d="M50,12 L50,2" stroke="#3c3c3c" stroke-width="2.6" stroke-linecap="round"/>
   </svg>`;
 
 const esc = (s: unknown): string =>
@@ -82,6 +81,8 @@ export type InvoiceSections = {
   manufacturer: boolean;
   /** "Distribute by" band — RainCouture. */
   distributor: boolean;
+  /** A unit-cost column on each item row, plus a Total Cost line. */
+  cost?: boolean;
 };
 
 /**
@@ -96,19 +97,22 @@ export function diamondInvoiceHtml(
   sections: InvoiceSections = { header: true, manufacturer: true, distributor: true },
 ): string {
   const lines = d.lines ?? [];
-  const blanks = Math.max(0, MIN_ITEM_ROWS - lines.length);
+  const showCost = !!sections.cost;
+  const cols = showCost ? COLS_WITH_COST : COLS;
 
   const itemRows = lines.map((l) => `
     <tr>
       <td class="code">${esc(l.item?.code ?? '')}</td>
       <td class="desc">${esc(l.name)}</td>
+      ${showCost ? `<td class="num">${fmt(Number(l.unit_cost ?? 0))}</td>` : ''}
       <td class="num">${fmt(Number(l.price))}</td>
       <td class="num">${fmt0(Number(l.qty))}</td>
       <td class="num">${fmt(Number(l.total ?? Number(l.qty) * Number(l.price)))}</td>
     </tr>`).join('');
 
-  const blankRows = Array.from({ length: blanks }, () =>
-    '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>').join('');
+  const totalCost = lines.reduce((s, l) => s + Number(l.qty) * Number(l.unit_cost ?? 0), 0);
+  const totalCostRow = !showCost ? '' :
+    `<div class="tot"><span class="tot-l">Total Cost</span><span class="tot-v">${fmt(totalCost)}</span></div>`;
 
   // Credit from goods this customer returned earlier, settled against this bill.
   // It prints under the discount because that is where it is taken off — the
@@ -253,6 +257,11 @@ export function diamondInvoiceHtml(
     .sign { margin-top: 11mm; }
     .sign-line { width: 43mm; border-top: .75pt solid #000; }
     .sign-cap { font-size: 8pt; margin-top: 1.4mm; }
+
+    .greet {
+      margin-top: 5mm; padding-top: 2mm; border-top: 1.2pt dashed #000;
+      text-align: center; font-size: 9pt; font-weight: 700;
+    }
   </style></head><body>
 
   ${letterhead}
@@ -266,17 +275,19 @@ export function diamondInvoiceHtml(
   <table>
     <thead>
       <tr>
-        <th class="l" style="width:${COLS.code}">Item<br>Code</th>
-        <th class="l" style="width:${COLS.desc}">Description</th>
-        <th class="num" style="width:${COLS.price}">Price</th>
-        <th class="num" style="width:${COLS.qty}">Qty</th>
-        <th class="num" style="width:${COLS.total}">Total</th>
+        <th class="l" style="width:${cols.code}">Item<br>Code</th>
+        <th class="l" style="width:${cols.desc}">Description</th>
+        ${showCost ? `<th class="num" style="width:${COLS_WITH_COST.cost}">Cost</th>` : ''}
+        <th class="num" style="width:${cols.price}">Price</th>
+        <th class="num" style="width:${cols.qty}">Qty</th>
+        <th class="num" style="width:${cols.total}">Total</th>
       </tr>
     </thead>
-    <tbody>${itemRows}${blankRows}</tbody>
+    <tbody>${itemRows}</tbody>
   </table>
 
   <div class="totals">
+    ${totalCostRow}
     <div class="tot"><span class="tot-l">Total</span><span class="tot-v">${fmt(Number(d.subtotal))}</span></div>
     <div class="tot"><span class="tot-l">Discount</span><span class="tot-v">${fmt(Number(d.discount_amount ?? 0))}</span></div>
     ${returnCreditRow}
@@ -289,5 +300,7 @@ export function diamondInvoiceHtml(
     <div class="sign-line"></div>
     <div class="sign-cap">Customer Signature</div>
   </div>
+
+  <div class="greet">${esc(GREETING)}</div>
   </body></html>`;
 }

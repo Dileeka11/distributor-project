@@ -62,14 +62,29 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice): JsonResponse
     {
-        return response()->json([
-            // `returns` so the bill can show what came back off it.
-            'data' => $invoice->load([
-                'customer', ...self::PRINT_LINE_RELATIONS, 'cheques',
-                'returns:id,no,date,invoice_id,total',
-                'returns.lines', 'returns.lines.item:id,code,name',
-            ]),
+        // `returns` so the bill can show what came back off it.
+        $invoice->load([
+            'customer', ...self::PRINT_LINE_RELATIONS, 'cheques',
+            'returns:id,no,date,invoice_id,total',
+            'returns.lines', 'returns.lines.item:id,code,name',
         ]);
+
+        // Unit cost per line, for the optional cost column on the printed slip.
+        // Same basis as the profit report: the cost lot the line was sold from,
+        // else old stock at its price less the item's old-stock discount.
+        $batchCosts = ItemBatch::whereIn('id', $invoice->lines->pluck('batch_id')->filter())
+            ->pluck('unit_cost', 'id');
+        $items = Item::whereIn('id', $invoice->lines->pluck('item_id'))
+            ->get(['id', 'distributor_price', 'opening_discount'])->keyBy('id');
+        foreach ($invoice->lines as $line) {
+            $item = $items->get($line->item_id);
+            $cost = $line->batch_id && $batchCosts->has($line->batch_id)
+                ? (float) $batchCosts[$line->batch_id]
+                : ($item ? (float) $item->distributor_price * (1 - (float) ($item->opening_discount ?? 0) / 100) : 0.0);
+            $line->setAttribute('unit_cost', round($cost, 2));
+        }
+
+        return response()->json(['data' => $invoice]);
     }
 
     public function store(StoreInvoiceRequest $request): JsonResponse
