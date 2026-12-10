@@ -74,14 +74,27 @@ const field = (label: string, value: string, ruled = true): string => `
     <span class="fld-v${ruled ? ' ruled' : ''}">${esc(value)}</span>
   </div>`;
 
+/** Which letterhead blocks go on the slip; the operator picks them before printing. */
+export type InvoiceSections = {
+  /** DIAMOND wordmark, product icons and the INVOICE title. */
+  header: boolean;
+  /** Manufacturer band — Diamond Rainwear. */
+  manufacturer: boolean;
+  /** "Distribute by" band — RainCouture. */
+  distributor: boolean;
+};
+
 /**
  * Build the printable Diamond invoice.
  *
- * The two printed pads differ only in the letterhead: 'full' carries both the
- * manufacturer and the RainCouture distributor band and is what an invoice with
- * items goes out on; 'plain' is the manufacturer-only pad.
+ * The letterhead is made of three optional blocks. Hidden blocks are dropped
+ * along with their dashed rule, so the slip never prints a doubled or leading
+ * separator.
  */
-export function diamondInvoiceHtml(d: Invoice, variant: 'full' | 'plain' = 'full'): string {
+export function diamondInvoiceHtml(
+  d: Invoice,
+  sections: InvoiceSections = { header: true, manufacturer: true, distributor: true },
+): string {
   const lines = d.lines ?? [];
   const blanks = Math.max(0, MIN_ITEM_ROWS - lines.length);
 
@@ -136,8 +149,12 @@ export function diamondInvoiceHtml(d: Invoice, variant: 'full' | 'plain' = 'full
       <div class="tot net"><span class="tot-l">Returned Value</span><span class="tot-v">${fmt(returnedTotal)}</span></div>
     </div>`;
 
+  const headerBlock = `
+    <div class="brand">DIAMOND</div>
+    <img class="icons" src="${DIAMOND_ICONS_PNG}" alt="">
+    <div class="doctype">INVOICE</div>`;
+
   const makerBand = `
-    <div class="rule"></div>
     <div class="band">
       <img class="band-logo" src="${DIAMOND_ARC_LOGO_PNG}" alt="">
       <div class="band-txt">
@@ -147,8 +164,7 @@ export function diamondInvoiceHtml(d: Invoice, variant: 'full' | 'plain' = 'full
       </div>
     </div>`;
 
-  const distributorBand = variant === 'plain' ? '' : `
-    <div class="rule"></div>
+  const distributorBand = `
     <div class="band">
       <div class="dist-logo">
         ${RAINCOUTURE_MARK}
@@ -161,6 +177,14 @@ export function diamondInvoiceHtml(d: Invoice, variant: 'full' | 'plain' = 'full
         ${DISTRIBUTOR.address.map((a) => `<div class="band-ad">${a}</div>`).join('')}
       </div>
     </div>`;
+
+  const RULE = '<div class="rule"></div>';
+  const blocks = [
+    sections.header && headerBlock,
+    sections.manufacturer && makerBand,
+    sections.distributor && distributorBand,
+  ].filter(Boolean) as string[];
+  const letterhead = blocks.length === 0 ? '' : blocks.join(RULE) + RULE;
 
   return `<!doctype html><html><head><meta charset="utf-8">
   <title>${esc(d.no)} — Invoice</title>
@@ -231,12 +255,7 @@ export function diamondInvoiceHtml(d: Invoice, variant: 'full' | 'plain' = 'full
     .sign-cap { font-size: 8pt; margin-top: 1.4mm; }
   </style></head><body>
 
-  <div class="brand">DIAMOND</div>
-  <img class="icons" src="${DIAMOND_ICONS_PNG}" alt="">
-  <div class="doctype">INVOICE</div>
-  ${makerBand}
-  ${distributorBand}
-  <div class="rule"></div>
+  ${letterhead}
 
   ${field('Inv No:', d.no, false)}
   ${field('Date:', prettyDate(d.date))}

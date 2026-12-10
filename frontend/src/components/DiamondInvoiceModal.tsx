@@ -27,13 +27,26 @@ export function DiamondInvoiceModal({ inv, onClose }: { inv: Invoice; onClose: (
     void http.get(`/api/invoices/${inv.id}`).then((r) => setData(r.data.data)).catch(() => {});
   }, [inv.id]);
 
-  // The distributor letterhead belongs on the slip only when a composite product
-  // was sold. A plain item — "clothes", say — is not a product and prints on the
-  // manufacturer-only pad.
-  const html = useMemo(() => {
-    const soldAProduct = (data.lines ?? []).some((l) => !!l.item?.product);
-    return diamondInvoiceHtml(data, soldAProduct ? 'full' : 'plain');
-  }, [data]);
+  // The operator ticks which letterhead blocks go on the slip. By default the
+  // distributor band is on only when a composite product was sold — a plain item
+  // ("clothes", say) goes out on the manufacturer-only pad — until the operator
+  // ticks it themselves.
+  const soldAProduct = (data.lines ?? []).some((l) => !!l.item?.product);
+  const [header, setHeader] = useState(true);
+  const [manufacturer, setManufacturer] = useState(true);
+  const [distributorPick, setDistributorPick] = useState<boolean | null>(null);
+  const distributor = distributorPick ?? soldAProduct;
+
+  const html = useMemo(
+    () => diamondInvoiceHtml(data, { header, manufacturer, distributor }),
+    [data, header, manufacturer, distributor],
+  );
+
+  const toggles: { label: string; checked: boolean; set: (v: boolean) => void }[] = [
+    { label: 'Diamond header', checked: header, set: setHeader },
+    { label: 'Manufacturer', checked: manufacturer, set: setManufacturer },
+    { label: 'Distributor', checked: distributor, set: setDistributorPick },
+  ];
 
   // Size the frame to the slip itself. Measuring the body rather than the
   // document keeps the preview the height of the printed content — the paper
@@ -74,6 +87,14 @@ export function DiamondInvoiceModal({ inv, onClose }: { inv: Invoice; onClose: (
         <Button variant="primary" icon={<Printer size={15} />} onClick={print}>Print</Button>
       </>}
     >
+      <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 mb-3 text-sm">
+        {toggles.map((t) => (
+          <label key={t.label} className="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" checked={t.checked} onChange={(e) => t.set(e.target.checked)} />
+            {t.label}
+          </label>
+        ))}
+      </div>
       <div className="flex justify-center">
         <iframe
           ref={frame}
