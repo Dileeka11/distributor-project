@@ -67,6 +67,8 @@ export interface Customer extends Party {
   balance: string | number;
   opening_collected?: string | number;
   paid_total?: string | number;
+  /** What we owe the customer: unspent return credit + overpayments kept as credit. */
+  credit_available?: string | number;
 }
 
 export interface CustomerType {

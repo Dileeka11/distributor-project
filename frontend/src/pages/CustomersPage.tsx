@@ -29,12 +29,13 @@ export default function CustomersPage() {
   const filtered = customerId === '' ? rows : rows.filter((c) => Number(c.id) === customerId);
   const pager = usePagination(filtered, `${typeFilter}|${customerId}`);
   const totalOutstanding = rows.reduce((s, c) => s + Number(c.credit_limit) + Number(c.balance), 0);
+  const totalCredit = rows.reduce((s, c) => s + Number(c.credit_available ?? 0), 0);
 
   return (
     <div className="fade-in">
       <PageHead
         title="Customer Master"
-        sub={`${rows.length} customers · Rs ${fmt0(totalOutstanding)} total outstanding.`}
+        sub={`${rows.length} customers · Rs ${fmt0(totalOutstanding)} total outstanding${totalCredit > 0 ? ` · Rs ${fmt0(totalCredit)} payable to customers` : ''}.`}
         actions={<Button variant="primary" icon={<Plus size={16} />} onClick={() => setEditing('new')}>Add Customer</Button>}
       />
       <div className="flex items-center gap-2.5 mb-4 flex-wrap">
@@ -47,12 +48,13 @@ export default function CustomersPage() {
 
       <div className="card overflow-hidden">
         <table className="tbl">
-          <thead><tr><th>Code</th><th>Customer</th><th>Contact</th><th>City</th><th>Type</th><th>Paid / Outstanding</th><th className="num">Outstanding</th><th></th></tr></thead>
+          <thead><tr><th>Code</th><th>Customer</th><th>Contact</th><th>City</th><th>Type</th><th>Paid / Outstanding</th><th className="num">Outstanding</th><th className="num" title="Customer credit we owe them — returns and overpayments kept as credit. Comes off their next invoice.">Payable (credit)</th><th></th></tr></thead>
           <tbody>
             {pager.slice.map((c) => {
               const bal = Number(c.balance), lim = Number(c.credit_limit);
               const paid = Number(c.paid_total ?? 0);
               const outstanding = lim + bal;
+              const credit = Number(c.credit_available ?? 0);
               const payPct = paid + outstanding > 0 ? Math.min(100, (paid / (paid + outstanding)) * 100) : 0;
               return (
                 <tr key={c.id}>
@@ -82,6 +84,11 @@ export default function CustomersPage() {
                   <td className="num">
                     <span className="money font-bold" style={{ color: outstanding > 0 ? 'var(--accent)' : 'var(--text-faint)' }}>
                       {outstanding > 0 ? fmt0(outstanding) : '—'}
+                    </span>
+                  </td>
+                  <td className="num">
+                    <span className="money font-bold" style={{ color: credit > 0 ? 'var(--green)' : 'var(--text-faint)' }}>
+                      {credit > 0 ? fmt0(credit) : '—'}
                     </span>
                   </td>
                   <td className="num">
