@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { TrendingUp, TrendingDown, ShoppingCart, Undo2, Wallet, Percent, FileText } from 'lucide-react';
+import { TrendingUp, TrendingDown, ShoppingCart, Undo2, Wallet, Percent, FileText, Receipt } from 'lucide-react';
 import { http } from '@/lib/http';
 import { fmt, fmt0, compact } from '@/lib/format';
 import { PageHead } from '@/components/PageHead';
@@ -17,6 +17,7 @@ interface Bucket {
   returns: number;
   return_cost: number;
   salaries: number;
+  expenses: number;
   net_sales: number;
   net_cost: number;
   gross_profit: number;
@@ -34,7 +35,10 @@ interface ProfitPayload {
   rows: Bucket[];
   summary: Omit<Bucket, 'key' | 'label'>;
   items: ItemRow[];
+  expense_categories: ExpenseCategoryRow[];
 }
+
+interface ExpenseCategoryRow { category_id: number; name: string; count: number; amount: number; }
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const thisYear = () => String(new Date().getFullYear());
@@ -66,11 +70,12 @@ export default function ProfitReportPage() {
 
   const rows = useMemo(() => {
     const all = data?.rows ?? [];
-    return hideEmpty ? all.filter((r) => r.invoices || r.returns || r.salaries) : all;
+    return hideEmpty ? all.filter((r) => r.invoices || r.returns || r.salaries || r.expenses) : all;
   }, [data, hideEmpty]);
 
   const s = data?.summary;
   const showSalaries = period !== 'daily';
+  const rowNetTotal = s ? (showSalaries ? s.net_profit : s.net_profit + s.salaries) : 0;
   const years = useMemo(() => {
     const now = new Date().getFullYear();
     return Array.from({ length: 8 }, (_, i) => String(now - i));
@@ -82,7 +87,7 @@ export default function ProfitReportPage() {
 
   return (
     <div className="fade-in">
-      <PageHead title="Profit Report" sub="Net sales less cost of goods sold, after returns — by day, month or year." />
+      <PageHead title="Profit Report" sub="Net sales less cost of goods sold, after returns, then salaries and expenses — by day, month or year." />
 
       <div className="card p-4 mb-5">
         <div className="flex flex-wrap items-end gap-3">
@@ -122,7 +127,7 @@ export default function ProfitReportPage() {
 
       {s && (
         <>
-          <div className="grid grid-cols-4 gap-4 mb-5">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
             <Stat label="Net Sales" cur="Rs" value={compact(s.net_sales)} icon={<ShoppingCart size={18} />} tint="blue"
               foot={`${fmt0(s.invoices)} invoices · after discounts & returns`} />
             <Stat label="Cost of Sales" cur="Rs" value={compact(s.net_cost)} icon={<Undo2 size={18} />} tint="amber"
@@ -130,8 +135,10 @@ export default function ProfitReportPage() {
             <Stat label="Gross Profit" cur="Rs" value={compact(s.gross_profit)}
               icon={s.gross_profit >= 0 ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
               tint={s.gross_profit >= 0 ? 'green' : 'red'} foot={<span><Percent size={11} className="inline -mt-0.5" /> {fmt(s.margin)} margin</span>} />
+            <Stat label="Expenses" cur="Rs" value={compact(s.expenses)} icon={<Receipt size={18} />} tint="red"
+              foot={`${data!.expense_categories.length} categories`} />
             <Stat label="Net Profit" cur="Rs" value={compact(s.net_profit)} icon={<Wallet size={18} />}
-              tint={s.net_profit >= 0 ? 'accent' : 'red'} foot={`after salaries Rs ${compact(s.salaries)}`} />
+              tint={s.net_profit >= 0 ? 'accent' : 'red'} foot={`after salaries Rs ${compact(s.salaries)} & expenses Rs ${compact(s.expenses)}`} />
           </div>
 
           <div className="card p-5 mb-5">
@@ -166,7 +173,8 @@ export default function ProfitReportPage() {
                       <th className="num">Gross Profit</th>
                       <th className="num">Margin</th>
                       {showSalaries && <th className="num">Salaries</th>}
-                      {showSalaries && <th className="num">Net Profit</th>}
+                      <th className="num">Expenses</th>
+                      <th className="num">Net Profit</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -181,7 +189,8 @@ export default function ProfitReportPage() {
                         <td className="num money font-bold" style={{ color: profitColor(r.gross_profit) }}>{fmt(r.gross_profit)}</td>
                         <td className="num mono text-[12px]" style={{ color: 'var(--text-muted)' }}>{r.net_sales ? `${fmt(r.margin)}%` : '—'}</td>
                         {showSalaries && <td className="num money" style={{ color: 'var(--text-muted)' }}>{r.salaries ? fmt(r.salaries) : '—'}</td>}
-                        {showSalaries && <td className="num money font-bold" style={{ color: profitColor(r.net_profit) }}>{fmt(r.net_profit)}</td>}
+                        <td className="num money" style={{ color: r.expenses ? 'var(--red)' : 'var(--text-faint)' }}>{r.expenses ? fmt(r.expenses) : '—'}</td>
+                        <td className="num money font-bold" style={{ color: profitColor(r.net_profit) }}>{fmt(r.net_profit)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -196,7 +205,9 @@ export default function ProfitReportPage() {
                       <td className="num money font-extrabold" style={{ padding: '13px 18px', color: profitColor(s.gross_profit) }}>{fmt(s.gross_profit)}</td>
                       <td className="num mono font-bold" style={{ padding: '13px 18px' }}>{fmt(s.margin)}%</td>
                       {showSalaries && <td className="num money font-bold" style={{ padding: '13px 18px' }}>{fmt(s.salaries)}</td>}
-                      {showSalaries && <td className="num money font-extrabold" style={{ padding: '13px 18px', color: profitColor(s.net_profit) }}>{fmt(s.net_profit)}</td>}
+                      <td className="num money font-bold" style={{ padding: '13px 18px', color: 'var(--red)' }}>{fmt(s.expenses)}</td>
+                      {/* Daily rows carry no salaries, so their total is before salaries; the note below adds them. */}
+                      <td className="num money font-extrabold" style={{ padding: '13px 18px', color: profitColor(rowNetTotal) }}>{fmt(rowNetTotal)}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -204,8 +215,52 @@ export default function ProfitReportPage() {
             )}
             {period === 'daily' && s.salaries > 0 && (
               <div className="px-5 py-3 border-t border-border text-[12.5px] bg-surface-2" style={{ color: 'var(--text-muted)' }}>
-                Salaries for this month: <b className="mono">Rs {fmt(s.salaries)}</b> → net profit <b className="mono" style={{ color: profitColor(s.net_profit) }}>Rs {fmt(s.net_profit)}</b>
+                Less salaries for this month: <b className="mono">Rs {fmt(s.salaries)}</b> → net profit <b className="mono" style={{ color: profitColor(s.net_profit) }}>Rs {fmt(s.net_profit)}</b>
               </div>
+            )}
+          </div>
+
+          <div className="card overflow-hidden mb-5">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <div className="flex items-center gap-3">
+                <div className="text-[14.5px] font-bold">Expenses by category</div>
+                <span className="chip">{periodLabel}</span>
+              </div>
+              <span className="chip">Rs {fmt(s.expenses)}</span>
+            </div>
+            {data!.expense_categories.length === 0 ? (
+              <Empty icon={<Receipt size={40} />} title="No expenses in this period" />
+            ) : (
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th className="num">Records</th>
+                    <th className="num">Amount</th>
+                    <th style={{ width: '32%' }}>Share</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data!.expense_categories.map((c) => {
+                    const pct = s.expenses ? (c.amount / s.expenses) * 100 : 0;
+                    return (
+                      <tr key={c.category_id}>
+                        <td className="font-medium">{c.name}</td>
+                        <td className="num mono">{fmt0(c.count)}</td>
+                        <td className="num money font-bold">{fmt(c.amount)}</td>
+                        <td>
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 h-2 rounded-full" style={{ background: 'var(--surface-2)' }}>
+                              <div className="h-2 rounded-full" style={{ width: `${pct}%`, background: 'var(--red)' }} />
+                            </div>
+                            <span className="mono text-[12px] w-12 text-right" style={{ color: 'var(--text-muted)' }}>{fmt(pct, 1)}%</span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </div>
 

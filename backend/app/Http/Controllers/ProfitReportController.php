@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  *                   that comes back into stock, on the return's date
  *   Gross profit  = (net sales − returns) − (cost of sales − returned cost)
  *   Net profit    = gross profit − salaries (payroll gross pay)
+ *                   − expenses (recorded on the Expenses page, by date)
  *
  * Cancelled invoices are void and left out everywhere.
  */
@@ -45,6 +46,7 @@ class ProfitReportController extends Controller
             $buckets[$key] = [
                 'key' => $key, 'label' => $label, 'invoices' => 0,
                 'sales' => 0.0, 'cost' => 0.0, 'returns' => 0.0, 'return_cost' => 0.0, 'salaries' => 0.0,
+                'expenses' => 0.0,
             ];
         }
         $add = function (string $date, string $field, float $v) use (&$buckets, $keyLen) {
@@ -116,6 +118,15 @@ class ProfitReportController extends Controller
             }
         }
 
+        // Expenses are dated, so they land on daily rows too.
+        $expenses = DB::table('expenses')
+            ->whereBetween('date', [$from, $to])
+            ->selectRaw('date AS d, SUM(amount) AS v')
+            ->groupBy('date')->get();
+        foreach ($expenses as $r) {
+            $add((string) $r->d, 'expenses', (float) $r->v);
+        }
+
         $rows = array_map(fn ($b) => $this->finish($b), array_values($buckets));
 
         $sum = function (string $f) use ($rows) {
@@ -128,6 +139,7 @@ class ProfitReportController extends Controller
             'returns' => $sum('returns'),
             'return_cost' => $sum('return_cost'),
             'salaries' => round($salaryTotal, 2),
+            'expenses' => $sum('expenses'),
         ]);
 
         return response()->json([
@@ -137,6 +149,7 @@ class ProfitReportController extends Controller
             'rows' => $rows,
             'summary' => $summary,
             'items' => $this->byItem($from, $to),
+            'expense_categories' => $this->byExpenseCategory($from, $to),
         ]);
     }
 
@@ -154,10 +167,11 @@ class ProfitReportController extends Controller
             'returns' => round($b['returns'], 2),
             'return_cost' => round($b['return_cost'], 2),
             'salaries' => round($b['salaries'], 2),
+            'expenses' => round($b['expenses'], 2),
             'net_sales' => round($netSales, 2),
             'net_cost' => round($netCost, 2),
             'gross_profit' => round($gross, 2),
-            'net_profit' => round($gross - $b['salaries'], 2),
+            'net_profit' => round($gross - $b['salaries'] - $b['expenses'], 2),
             'margin' => $netSales > 0 ? round($gross / $netSales * 100, 2) : 0.0,
         ]);
     }
@@ -172,7 +186,10 @@ class ProfitReportController extends Controller
         $keys = [];
 
         if ($period === 'yearly') {
-            $first = DB::table('invoices')->whereNull('cancelled_at')->min('date');
+            $first = collect([
+                DB::table('invoices')->whereNull('cancelled_at')->min('date'),
+                DB::table('expenses')->min('date'),
+            ])->filter()->min();
             $y0 = $first ? (int) substr((string) $first, 0, 4) : (int) date('Y');
             $y1 = max($y0, (int) date('Y'));
             for ($y = $y0; $y <= $y1; $y++) {
@@ -208,6 +225,26 @@ class ProfitReportController extends Controller
         }
 
         return [$start, $start->copy()->endOfMonth()->startOfDay(), $keys];
+    }
+
+    /** Expenses per category across the whole window, largest first. */
+    private function byExpenseCategory(string $from, string $to): array
+    {
+        return DB::table('expenses')
+            ->join('expense_categories', 'expense_categories.id', '=', 'expenses.expense_category_id')
+            ->whereBetween('expenses.date', [$from, $to])
+            ->selectRaw('expense_categories.id AS id, MAX(expense_categories.name) AS name,
+                COUNT(*) AS n, SUM(expenses.amount) AS v')
+            ->groupBy('expense_categories.id')
+            ->orderByDesc('v')
+            ->get()
+            ->map(fn ($r) => [
+                'category_id' => (int) $r->id,
+                'name' => $r->name,
+                'count' => (int) $r->n,
+                'amount' => round((float) $r->v, 2),
+            ])
+            ->all();
     }
 
     /** Profit per item across the whole window, best first. */

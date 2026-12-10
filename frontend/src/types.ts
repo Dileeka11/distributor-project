@@ -449,3 +449,27 @@ export interface ReturnStockRow {
   /** What we paid for it — the cost lot it was bought on. */
   unit_cost: number;
 }
+
+export interface ExpenseCategory {
+  id: ID;
+  name: string;
+  description: string | null;
+  active: boolean;
+  expenses_count?: number;
+  expenses_sum_amount?: number | string | null;
+}
+
+export type PaymentMethod = 'cash' | 'bank' | 'cheque';
+
+export interface Expense {
+  id: ID;
+  date: string;
+  expense_category_id: ID;
+  category?: { id: ID; name: string } | null;
+  amount: number;
+  payment_method: PaymentMethod;
+  reference: string | null;
+  description: string | null;
+  created_by?: ID | null;
+  creator?: { id: ID; name: string } | null;
+}
