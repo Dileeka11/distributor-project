@@ -20,6 +20,9 @@ class StoreSettlementRequest extends FormRequest
             'mode' => ['required', 'string', 'max:40'],
             'reference' => ['nullable', 'string', 'max:80'],
             'cheque_date' => ['nullable', 'date'],
+            // Customer paid more than outstanding: hand the rest back as
+            // change, or keep it as credit for their next invoice.
+            'excess_action' => ['nullable', 'in:change,credit'],
             'cheques' => ['nullable', 'array'],
             'cheques.*.no' => ['nullable', 'string', 'max:60'],
             'cheques.*.date' => ['nullable', 'date'],

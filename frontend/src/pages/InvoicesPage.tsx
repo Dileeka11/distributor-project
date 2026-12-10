@@ -699,10 +699,10 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
                 </span>
                 <span>
                   <span className="text-[13.5px] font-medium">
-                    Use sales-return credit — Rs {fmt(creditAvail + editCredit)} available
+                    Use customer credit — Rs {fmt(creditAvail + editCredit)} available
                   </span>
                   <span className="block text-[11.5px]" style={{ color: 'var(--text-faint)' }}>
-                    Goods this customer returned earlier. Comes off after the discount.
+                    Returned goods and overpayments kept as credit. Comes off after the discount.
                   </span>
                 </span>
               </button>
@@ -742,7 +742,7 @@ export function CreateInvoice({ editInvoice, fromOrder, onClose, onSaved }: { ed
           {totals.creditAmt > 0 && <TotalRow k="Credit discount" v={`-${fmt(totals.creditAmt)}`} />}
           {/* Tax row only exists when tax is actually applied. */}
           {taxRate > 0 && <TotalRow k={`Tax / VAT (${taxRate}%)`} v={fmt(totals.taxAmt)} />}
-          {totals.returnCredit > 0 && <TotalRow k="Sales return credit" v={`-${fmt(totals.returnCredit)}`} />}
+          {totals.returnCredit > 0 && <TotalRow k="Customer credit" v={`-${fmt(totals.returnCredit)}`} />}
           <div className="h-px my-2.5" style={{ background: 'var(--border)' }} />
           <TotalRow k="Total" v={fmt(totals.total)} big />
           {type === 'credit' && (<>
@@ -853,7 +853,7 @@ function ViewInvoice({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
           {Number(data.cash_discount) > 0 && <TotalRow k="Cash discount" v={`-${fmt(Number(data.subtotal) * Number(data.cash_discount) / 100)}`} />}
           {Number(data.cheque_discount) > 0 && <TotalRow k="Cheque discount" v={`-${fmt(Number(data.subtotal) * Number(data.cheque_discount) / 100)}`} />}
           {Number(data.credit_discount) > 0 && <TotalRow k="Credit discount" v={`-${fmt(Number(data.subtotal) * Number(data.credit_discount) / 100)}`} />}
-          {Number(data.return_credit) > 0 && <TotalRow k="Sales return credit" v={`-${fmt(Number(data.return_credit))}`} />}
+          {Number(data.return_credit) > 0 && <TotalRow k="Customer credit" v={`-${fmt(Number(data.return_credit))}`} />}
           {Number(data.tax_rate) > 0 && <TotalRow k={`Tax (${data.tax_rate}%)`} v={fmt(data.tax_amount as number)} />}
           <div className="h-px my-2" style={{ background: 'var(--border)' }} />
           <TotalRow k="Total" v={fmt(data.total as number)} big />

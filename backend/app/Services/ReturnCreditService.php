@@ -4,15 +4,21 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\InvoiceReturnCredit;
+use App\Models\InvoiceSettlementCredit;
 use App\Models\SalesReturn;
+use App\Models\Settlement;
 
 /**
- * Return credit: what a customer is owed for goods they handed back.
+ * Customer credit: money a customer is owed and has left with us.
  *
- * It is never refunded in cash and never rewrites the bill the goods were sold
- * on. It sits against the customer until their next invoice, which draws it
- * down — after discount and tax, because the returned money was already
- * discounted on the invoice it came from.
+ * Two sources feed it:
+ *   - sales returns: goods they handed back;
+ *   - receipt overpayments kept as credit (a receipt for more than was
+ *     outstanding, where the extra was not handed back as change).
+ *
+ * It is never refunded in cash and never rewrites an earlier bill. It sits
+ * against the customer until their next invoice, which draws it down — after
+ * discount and tax. Returns are spent first, then receipt credit, oldest first.
  */
 class ReturnCreditService
 {
@@ -24,12 +30,21 @@ class ReturnCreditService
             ->withSum('allocations as used', 'amount')
             ->get();
 
-        return round($returns->sum(fn ($r) => (float) $r->total - (float) ($r->used ?? 0)), 2);
+        $fromReturns = $returns->sum(fn ($r) => (float) $r->total - (float) ($r->used ?? 0));
+
+        return round($fromReturns + $this->receiptCreditFor($customerId), 2);
+    }
+
+    /** Unspent overpayment credit kept from this customer's receipts. */
+    public function receiptCreditFor(int $customerId): float
+    {
+        return round($this->receiptCredits($customerId)->get()
+            ->sum(fn ($s) => (float) $s->excess - (float) ($s->used ?? 0)), 2);
     }
 
     /**
      * Spend up to `$wanted` of the customer's credit on this invoice, oldest
-     * return first, and record which return each part came from.
+     * first, and record which return / receipt each part came from.
      *
      * Returns the amount actually taken — never more than is available, and
      * never more than the bill.
@@ -43,6 +58,8 @@ class ReturnCreditService
             return 0.0;
         }
 
+        $taken = 0.0;
+
         $returns = SalesReturn::query()
             ->where('customer_id', $invoice->customer_id)
             ->withSum('allocations as used', 'amount')
@@ -50,7 +67,6 @@ class ReturnCreditService
             ->lockForUpdate()
             ->get();
 
-        $taken = 0.0;
         foreach ($returns as $return) {
             if ($remaining <= 0) {
                 break;
@@ -71,6 +87,33 @@ class ReturnCreditService
             $remaining = round($remaining - $use, 2);
         }
 
+        if ($remaining > 0) {
+            $receipts = $this->receiptCredits((int) $invoice->customer_id)
+                ->orderBy('date')->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($receipts as $receipt) {
+                if ($remaining <= 0) {
+                    break;
+                }
+                $free = round((float) $receipt->excess - (float) ($receipt->used ?? 0), 2);
+                if ($free <= 0) {
+                    continue;
+                }
+
+                $use = min($free, $remaining);
+                InvoiceSettlementCredit::query()->create([
+                    'invoice_id' => $invoice->id,
+                    'settlement_id' => $receipt->id,
+                    'amount' => $use,
+                ]);
+
+                $taken = round($taken + $use, 2);
+                $remaining = round($remaining - $use, 2);
+            }
+        }
+
         return $taken;
     }
 
@@ -78,5 +121,16 @@ class ReturnCreditService
     public function release(Invoice $invoice): void
     {
         InvoiceReturnCredit::query()->where('invoice_id', $invoice->id)->delete();
+        InvoiceSettlementCredit::query()->where('invoice_id', $invoice->id)->delete();
+    }
+
+    private function receiptCredits(int $customerId)
+    {
+        return Settlement::query()
+            ->where('side', 'receivable')
+            ->where('customer_id', $customerId)
+            ->where('excess_action', 'credit')
+            ->where('excess', '>', 0)
+            ->withSum('creditAllocations as used', 'amount');
     }
 }

@@ -210,6 +210,12 @@ class SettlementService
                 if (! $this->snapshotTouches($s, 'invoices', (int) $invoice->id)) {
                     return;
                 }
+                abort_if(
+                    $s->creditAllocations()->where('invoice_id', '!=', $invoice->id)->exists(),
+                    422,
+                    "Receipt {$s->code} kept extra credit that is already used on another invoice. Edit that invoice first."
+                );
+                $s->creditAllocations()->delete(); // only this invoice's own draw-down, if any
                 $this->reverseSettlementPosting($s);
                 $s->delete(); // cheques cascade
             });

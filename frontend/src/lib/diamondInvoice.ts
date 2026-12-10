@@ -103,7 +103,7 @@ export function diamondInvoiceHtml(d: Invoice, variant: 'full' | 'plain' = 'full
   // discount above it does not apply to it. Net Amount is already net of it.
   const returnCredit = Number(d.return_credit ?? 0);
   const returnCreditRow = returnCredit <= 0 ? '' :
-    `<div class="tot"><span class="tot-l">Return Credit</span><span class="tot-v">${fmt(returnCredit)}</span></div>`;
+    `<div class="tot"><span class="tot-l">Customer Credit</span><span class="tot-v">${fmt(returnCredit)}</span></div>`;
 
   // Goods handed back off this bill, printed under the totals. The block only
   // exists when something actually came back — a slip with no return against it

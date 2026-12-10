@@ -87,6 +87,16 @@ class SettlementController extends Controller
             $this->reverseSettlement($settlement, $posting);
             $settlement->cheques()->delete();
             $this->applySettlementData($settlement, $data, $posting);
+
+            // Credit from this receipt already spent on a later invoice must
+            // still be covered by what the edited receipt keeps as credit.
+            $used = (float) $settlement->creditAllocations()->sum('amount');
+            $kept = $settlement->excess_action === 'credit' ? (float) $settlement->excess : 0.0;
+            abort_if(
+                $used > $kept + 0.001,
+                422,
+                'Rs '.number_format($used, 2).' of this receipt\'s credit is already used on an invoice. Edit that invoice first.'
+            );
         });
 
         return response()->json([
@@ -96,6 +106,12 @@ class SettlementController extends Controller
 
     public function destroy(Settlement $settlement, SettlementService $posting): JsonResponse
     {
+        abort_if(
+            $settlement->creditAllocations()->exists(),
+            422,
+            'This receipt\'s extra credit has already been used on an invoice. Edit that invoice first.'
+        );
+
         DB::transaction(function () use ($settlement, $posting) {
             $settlement->loadMissing('cheques');
             $this->reverseSettlement($settlement, $posting);
@@ -139,13 +155,23 @@ class SettlementController extends Controller
             : (float) $data['amount'];
 
         $applied = null;
+        $excess = 0.0;
+        $excessAction = null;
         if ($data['side'] === 'receivable') {
             $customer = Customer::query()->whereKey($data['party_id'])->lockForUpdate()->firstOrFail();
             if ($isCheque) {
                 abort_if($amount <= 0, 422, 'Enter at least one cheque value to collect');
             } else {
-                $amount = min($amount, (float) $customer->credit_limit + (float) $customer->balance);
+                // Paid more than owed: only the outstanding posts; the rest is
+                // either handed back as change or kept as customer credit.
+                $received = round($amount, 2);
+                $amount = min($received, (float) $customer->credit_limit + (float) $customer->balance);
                 abort_if($amount <= 0, 422, 'Nothing to collect from this customer');
+                $excess = round($received - $amount, 2);
+                if ($excess > 0) {
+                    $excessAction = $data['excess_action'] ?? null;
+                    abort_if(! $excessAction, 422, 'Customer paid more than outstanding — choose to hand back the balance or keep it as credit');
+                }
                 $applied = $posting->applyReceivable($customer, $amount);
             }
         } else {
@@ -161,6 +187,8 @@ class SettlementController extends Controller
 
         $settlement->fill([
             'amount' => $amount,
+            'excess' => $excess,
+            'excess_action' => $excessAction,
             'mode' => $data['mode'],
             'reference' => $single ? $single['cheque_no'] : ($data['reference'] ?? null),
             'cheque_date' => $isCheque

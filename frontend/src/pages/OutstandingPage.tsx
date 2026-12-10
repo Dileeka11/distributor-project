@@ -291,7 +291,14 @@ export default function OutstandingPage() {
                       )}
                     </span>
                   </td>
-                  <td className="num money font-bold">{fmt(it.s.amount as number)}</td>
+                  <td className="num money font-bold">
+                    {fmt(it.s.amount as number)}
+                    {Number(it.s.excess ?? 0) > 0 && (
+                      <div className="text-[11px] font-semibold" style={{ color: it.s.excess_action === 'credit' ? 'var(--accent)' : 'var(--amber)' }}>
+                        +{fmt(Number(it.s.excess))} {it.s.excess_action === 'credit' ? 'kept as credit' : 'change given'}
+                      </div>
+                    )}
+                  </td>
                   <td className="num">
                     <div className="flex gap-1.5 justify-end">
                       <Button variant="subtle" size="sm" icon={<Edit2 size={14} />} onClick={() => openEditSettlement(it.s)} />
@@ -669,7 +676,9 @@ function SettleModal({ side, rec, editSettlement, outstandingOverride, chequeRow
   const outstanding = outstandingOverride ?? (side === 'receivable'
     ? Number((rec as Customer).credit_limit) + Number((rec as Customer).balance)
     : Number((rec as Supplier).payable));
-  const [amount, setAmount] = useState(isEdit ? String(Number(editSettlement!.amount)) : String(outstanding));
+  // On edit the field shows what the customer handed over: posted amount + any excess.
+  const [amount, setAmount] = useState(isEdit ? String(Number(editSettlement!.amount) + Number(editSettlement!.excess ?? 0)) : String(outstanding));
+  const [excessAction, setExcessAction] = useState<'change' | 'credit' | null>(isEdit ? (editSettlement!.excess_action ?? null) : null);
   const [mode, setMode] = useState(isEdit ? editSettlement!.mode : 'Bank Transfer');
   const [cheques, setCheques] = useState<ChequeRow[]>(
     isEdit
@@ -680,8 +689,12 @@ function SettleModal({ side, rec, editSettlement, outstandingOverride, chequeRow
 
   const isCheque = mode === 'Cheque';
   const chequeTotal = cheques.reduce((s, c) => s + (Number(c.amount) || 0), 0);
-  const amt = Math.min(isCheque ? chequeTotal : (Number(amount) || 0), outstanding);
+  const received = isCheque ? chequeTotal : (Number(amount) || 0);
+  const amt = Math.min(received, outstanding);
   const remaining = outstanding - amt;
+  // Customer handed over more than they owe (cash-like receipts only).
+  const excess = side === 'receivable' && !isCheque ? Math.max(0, Math.round((received - outstanding) * 100) / 100) : 0;
+  const needsChoice = excess > 0 && !excessAction;
 
   const addCheque = () => setCheques((cs) => [...cs, { no: '', date: '', amount: '' }]);
   const delCheque = (i: number) => setCheques((cs) => cs.filter((_, idx) => idx !== i));
@@ -695,11 +708,13 @@ function SettleModal({ side, rec, editSettlement, outstandingOverride, chequeRow
   };
 
   const save = async () => {
-    if (amt <= 0) return;
+    if (amt <= 0 || needsChoice) return;
     setBusy(true);
     try {
       const payload = {
-        side, party_id: rec.id, amount: amt, mode,
+        side, party_id: rec.id, mode,
+        amount: excess > 0 ? received : amt,
+        excess_action: excess > 0 ? excessAction : null,
         cheques: isCheque
           ? cheques.filter((c) => c.no.trim() || c.date || Number(c.amount) > 0)
           : [],
@@ -707,6 +722,11 @@ function SettleModal({ side, rec, editSettlement, outstandingOverride, chequeRow
       if (isEdit) await http.put(`/api/settlements/${editSettlement!.id}`, payload);
       else await http.post('/api/settlements', payload);
       toast(isEdit ? 'Settlement updated' : (side === 'receivable' ? 'Receipt recorded' : 'Payment recorded'));
+      if (excess > 0) {
+        toast(excessAction === 'change'
+          ? `Hand back Rs ${fmt(excess)} to ${rec.name}`
+          : `Rs ${fmt(excess)} kept as credit for ${rec.name}'s next invoice`);
+      }
       onSaved();
     } catch (e) { toast(apiErrorMessage(e), 'err'); }
     finally { setBusy(false); }
@@ -719,7 +739,7 @@ function SettleModal({ side, rec, editSettlement, outstandingOverride, chequeRow
       onClose={onClose}
       footer={(chequeRows?.length ?? 0) > 0 && onToggleCheque ? (
         <>
-          <Button variant="primary" className="mr-auto" disabled={amt <= 0 || busy} onClick={save}>
+          <Button variant="primary" className="mr-auto" disabled={amt <= 0 || busy || needsChoice} onClick={save}>
             {isEdit ? 'Save changes' : (side === 'receivable' ? 'Record receipt' : 'Record payment')} · Rs {fmt0(amt)}
           </Button>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -732,7 +752,7 @@ function SettleModal({ side, rec, editSettlement, outstandingOverride, chequeRow
       ) : (
         <>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={amt <= 0 || busy} onClick={save}>
+          <Button variant="primary" disabled={amt <= 0 || busy || needsChoice} onClick={save}>
             {isEdit ? 'Save changes' : (side === 'receivable' ? 'Record receipt' : 'Record payment')} · Rs {fmt0(amt)}
           </Button>
         </>
@@ -795,6 +815,45 @@ function SettleModal({ side, rec, editSettlement, outstandingOverride, chequeRow
         <span style={{ color: 'var(--text-muted)' }}>Remaining after settlement</span>
         <span className="money font-bold" style={{ color: remaining > 0 ? 'var(--amber)' : 'var(--green)' }}>Rs {fmt(remaining)}</span>
       </div>
+
+      {excess > 0 && (
+        <div className="mt-4 rounded-[10px] p-4" style={{ background: 'var(--amber-soft, var(--surface-2))', border: '1px solid var(--amber)' }}>
+          <div className="flex justify-between items-center mb-3">
+            <span className="text-[13.5px] font-semibold">Balance to give the customer</span>
+            <span className="mono text-[18px] font-extrabold" style={{ color: 'var(--amber)' }}>Rs {fmt(excess)}</span>
+          </div>
+          <div className="text-[12px] mb-3" style={{ color: 'var(--text-muted)' }}>
+            Received Rs {fmt(received)} against an outstanding of Rs {fmt(outstanding)}. Only Rs {fmt(amt)} is posted to the outstanding. What happens to the rest?
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {([
+              { v: 'change', title: 'Hand back now (cash)', sub: 'Give the balance back to the customer as change.' },
+              { v: 'credit', title: 'Keep as customer credit', sub: 'Saved against the customer and taken off their next invoice.' },
+            ] as const).map((o) => {
+              const on = excessAction === o.v;
+              return (
+                <button
+                  key={o.v}
+                  type="button"
+                  onClick={() => setExcessAction(o.v)}
+                  className="text-left rounded-[9px] p-3 border"
+                  style={{
+                    background: on ? 'var(--accent-soft)' : 'var(--surface)',
+                    borderColor: on ? 'var(--accent)' : 'var(--border)',
+                    boxShadow: on ? '0 0 0 1px var(--accent)' : undefined,
+                  }}
+                >
+                  <div className="flex items-center gap-2 text-[13px] font-semibold" style={{ color: on ? 'var(--accent)' : 'var(--text)' }}>
+                    {on && <Check size={14} strokeWidth={3} />}{o.title}
+                  </div>
+                  <div className="text-[11.5px] mt-1" style={{ color: 'var(--text-muted)' }}>{o.sub}</div>
+                </button>
+              );
+            })}
+          </div>
+          {needsChoice && <div className="text-[11.5px] mt-2" style={{ color: 'var(--red)' }}>Choose one to record the receipt.</div>}
+        </div>
+      )}
 
       {chequeRows && onToggleCheque && (
         <ChequeDetailsCard rows={chequeRows} tab={side} onToggle={onToggleCheque} maxHeight={240} className="mt-5" />

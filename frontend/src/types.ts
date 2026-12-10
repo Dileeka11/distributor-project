@@ -224,6 +224,9 @@ export interface Settlement {
   customer?: Customer | null;
   supplier?: Supplier | null;
   amount: string | number;
+  /** Paid over the outstanding — handed back as change or kept as credit. */
+  excess?: string | number;
+  excess_action?: 'change' | 'credit' | null;
   mode: string;
   reference?: string | null;
   cheque_date?: string | null;

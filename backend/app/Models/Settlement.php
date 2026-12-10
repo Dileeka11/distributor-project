@@ -13,7 +13,7 @@ class Settlement extends Model
 
     protected $fillable = [
         'code', 'date', 'side', 'customer_id', 'supplier_id',
-        'amount', 'mode', 'reference', 'cheque_date', 'applied', 'created_by',
+        'amount', 'excess', 'excess_action', 'mode', 'reference', 'cheque_date', 'applied', 'created_by',
     ];
 
     protected $casts = [
@@ -24,6 +24,7 @@ class Settlement extends Model
         'date' => 'date',
         'cheque_date' => 'date',
         'amount' => 'decimal:2',
+        'excess' => 'decimal:2',
         'applied' => 'array',
     ];
 
@@ -40,5 +41,11 @@ class Settlement extends Model
     public function cheques(): HasMany
     {
         return $this->hasMany(SettlementCheque::class);
+    }
+
+    /** Where this receipt's kept overpayment has been spent. */
+    public function creditAllocations(): HasMany
+    {
+        return $this->hasMany(InvoiceSettlementCredit::class);
     }
 }
